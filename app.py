@@ -1,8 +1,10 @@
 import csv
 import io
 import json
+import urllib.error
+import urllib.request
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import streamlit as st
@@ -15,19 +17,56 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
-# File path for persistent system testing history
+# Malaysia Time (UTC+8) & Local Fallback Path
+MYT = timezone(timedelta(hours=8))
 BASE_DIR = Path(__file__).resolve().parent if "__file__" in globals() else Path.cwd()
 HISTORY_FILE = BASE_DIR / "testing_history.json"
 
 
-def get_admin_passcode():
+def get_secret(name, default=None):
     try:
-        return st.secrets["ADMIN_PASSCODE"]
+        return st.secrets[name]
     except Exception:
-        return "12345678"
+        return default
+
+
+def get_admin_passcode():
+    return get_secret("ADMIN_PASSCODE", "12345678")
+
+
+def _supabase_config():
+    url = (get_secret("SUPABASE_URL", "") or "").strip().rstrip("/")
+    key = (get_secret("SUPABASE_KEY", "") or "").strip()
+    return url, key
+
+
+def _supabase_headers(key, extra=None):
+    headers = {
+        "apikey": key,
+        "Content-Type": "application/json",
+    }
+    if key.startswith("eyJ"):
+        headers["Authorization"] = f"Bearer {key}"
+    if extra:
+        headers.update(extra)
+    return headers
 
 
 def load_test_history():
+    url, key = _supabase_config()
+    if url and key:
+        endpoint = f"{url}/rest/v1/testing_history?select=*&order=id.asc"
+        req = urllib.request.Request(endpoint, headers=_supabase_headers(key), method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                rows = json.loads(resp.read().decode("utf-8"))
+                st.session_state["db_status"] = ("Supabase Cloud DB", None)
+                return rows if isinstance(rows, list) else []
+        except Exception as exc:
+            st.session_state["db_status"] = ("Supabase Error", str(exc))
+            return []
+
+    st.session_state["db_status"] = ("Local JSON", None)
     if not HISTORY_FILE.exists():
         return []
     try:
@@ -38,13 +77,23 @@ def load_test_history():
         return []
 
 
-def save_test_history(records):
+def clear_test_history():
+    url, key = _supabase_config()
+    if url and key:
+        endpoint = f"{url}/rest/v1/testing_history?id=gt.0"
+        req = urllib.request.Request(endpoint, headers=_supabase_headers(key), method="DELETE")
+        try:
+            with urllib.request.urlopen(req, timeout=10):
+                st.session_state["db_status"] = ("Supabase Cloud DB", None)
+        except Exception as exc:
+            st.session_state["db_status"] = ("Supabase Error", str(exc))
+        return
+
     with open(HISTORY_FILE, "w", encoding="utf-8") as f:
-        json.dump(records, f, indent=2, ensure_ascii=False)
+        json.dump([], f, indent=2, ensure_ascii=False)
 
 
 def log_test_submission(user_data, inferred_facts, fired_rules):
-    records = load_test_history()
     concern = user_data.get("concern", "")
     concern_subtype = (
         user_data.get("internal_type", "—")
@@ -52,8 +101,7 @@ def log_test_submission(user_data, inferred_facts, fired_rules):
         else "—"
     )
     entry = {
-        "test_id": len(records) + 1,
-        "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "timestamp": datetime.now(MYT).strftime("%Y-%m-%d %H:%M:%S"),
         "age_group": user_data.get("age_group", ""),
         "skin_type": user_data.get("skin_type", ""),
         "skin_subtype": user_data.get("skin_subtype", ""),
@@ -64,8 +112,31 @@ def log_test_submission(user_data, inferred_facts, fired_rules):
         "rules_fired": ", ".join(r["id"] for r in fired_rules) if fired_rules else "None",
         "rules_count": len(fired_rules),
     }
+
+    url, key = _supabase_config()
+    if url and key:
+        endpoint = f"{url}/rest/v1/testing_history"
+        data = json.dumps(entry).encode("utf-8")
+        req = urllib.request.Request(
+            endpoint,
+            data=data,
+            headers=_supabase_headers(key, {"Prefer": "return=minimal"}),
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10):
+                st.session_state["db_status"] = ("Supabase Cloud DB", None)
+                return
+        except Exception as exc:
+            st.session_state["db_status"] = ("Supabase Error", str(exc))
+            return
+
+    # Local fallback
+    records = load_test_history()
+    entry["test_id"] = len(records) + 1
     records.append(entry)
-    save_test_history(records)
+    with open(HISTORY_FILE, "w", encoding="utf-8") as f:
+        json.dump(records, f, indent=2, ensure_ascii=False)
 
 
 # Initialize Session State
@@ -479,7 +550,7 @@ html {
 
 /* BACK & ADMIN LOCK PILL BUTTONS */
 .st-key-back_to_consult button,
-.st-key-admin_lock_btn div.stButton > button {
+.st-key-lock_admin_view div.stButton > button {
     background-color: #FFFFFF !important;
     border: 1.5px solid #E2DCD1 !important;
     border-radius: 9999px !important;
@@ -494,7 +565,7 @@ html {
     margin-bottom: 14px !important;
 }
 .st-key-back_to_consult button:hover,
-.st-key-admin_lock_btn div.stButton > button:hover {
+.st-key-lock_admin_view div.stButton > button:hover {
     background-color: #F4F8F5 !important;
     border-color: #284E3A !important;
     color: #284E3A !important;
@@ -504,7 +575,7 @@ html {
 }
 .st-key-back_to_consult button p,
 .st-key-back_to_consult button span,
-.st-key-admin_lock_btn div.stButton > button p {
+.st-key-lock_admin_view div.stButton > button p {
     color: #284E3A !important;
     font-weight: 600 !important;
 }
@@ -1228,7 +1299,7 @@ if st.session_state.page == "consultation":
             }
             st.session_state.user_data = new_user_data
 
-            # Silently log each completed consultation test for Admin evaluation
+            # Save completed consultation test to Supabase (or local JSON fallback)
             inferred_facts, fired_rules = forward_chaining(new_user_data, RULES)
             log_test_submission(new_user_data, inferred_facts, fired_rules)
 
@@ -1419,7 +1490,6 @@ elif st.session_state.page == "plan":
     user_facts = st.session_state.user_data
     inferred_facts, fired_rules = forward_chaining(user_facts, RULES)
 
-    # Clean Elegant White Pill Back Button
     if st.button("← Back to consultation", key="back_to_consult"):
         st.session_state.page = "consultation"
         st.rerun()
@@ -1441,7 +1511,6 @@ elif st.session_state.page == "plan":
                 st.caption(f"Conditions satisfied: {r['conditions']}")
                 st.divider()
 
-    # 1. Profile Hero Bar
     st.markdown(f"""
     <div class="profile-hero">
         <div>
@@ -1456,7 +1525,6 @@ elif st.session_state.page == "plan":
     </div>
     """, unsafe_allow_html=True)
 
-    # 2. Friendly Derm Reminder
     st.markdown("""
     <div class="friendly-derm-card">
         <div style="display: flex; align-items: center; gap: 14px;">
@@ -1472,7 +1540,6 @@ elif st.session_state.page == "plan":
     </div>
     """, unsafe_allow_html=True)
 
-    # 3. Candidate Active Cards (Derived dynamically from rules)
     st.markdown("<h3 style='font-weight: 800; margin-bottom: 4px;'>Targeted care, thoughtfully balanced.</h3>", unsafe_allow_html=True)
     st.caption("Candidate actives for clinician review. These are not instructions to layer or combine treatments.")
 
@@ -1534,7 +1601,6 @@ elif st.session_state.page == "plan":
         </div>
         """, unsafe_allow_html=True)
 
-    # 4. Barrier Soothing Row
     st.markdown("""
     <div class="barrier-soothing-container">
         <div>
@@ -1549,7 +1615,6 @@ elif st.session_state.page == "plan":
     </div>
     """, unsafe_allow_html=True)
 
-    # 5. Not Included Banner (Exclusion Flagging)
     exclusions = inferred_facts.get("avoid_actives", ["Retinol avoided due to Age 14–18 & Sensitivity = Yes."])
     exclusion_text = " ".join(exclusions)
     st.markdown(f"""
@@ -1558,7 +1623,6 @@ elif st.session_state.page == "plan":
     </div>
     """, unsafe_allow_html=True)
 
-    # 6. INTERACTIVE EXPANDABLE 3-STEP FOUNDATION CARDS
     st.markdown("<h3 style='font-weight: 800; margin-bottom: 2px;'>Your 3-step foundation</h3>", unsafe_allow_html=True)
     st.caption("Click any step to reveal detailed dermatological reasoning and application guidance.")
 
@@ -1709,14 +1773,17 @@ elif st.session_state.page == "admin":
             st.markdown("<p style='color: #6C726E; font-size: 14px;'>Track how many users have tested the consultation system and review the deduced rule outputs.</p>", unsafe_allow_html=True)
         with hdr_col2:
             st.markdown("<br>", unsafe_allow_html=True)
-            with st.container():
-                st.markdown('<div class="st-key-admin_lock_btn">', unsafe_allow_html=True)
-                if st.button("🔒 Lock Admin View", key="lock_admin_view"):
-                    st.session_state.admin_authenticated = False
-                    st.rerun()
-                st.markdown('</div>', unsafe_allow_html=True)
+            if st.button("🔒 Lock Admin View", key="lock_admin_view"):
+                st.session_state.admin_authenticated = False
+                st.rerun()
 
         history = load_test_history()
+        db_mode, db_err = st.session_state.get("db_status", ("Local JSON", None))
+        if db_err:
+            st.error(f"Database connection issue ({db_mode}): {db_err}")
+        else:
+            st.caption(f"Storage backend: **{db_mode}** · Timestamps in Malaysia Time (UTC+8)")
+
         total_tests = len(history)
         sensitive_count = sum(1 for r in history if r.get("sensitivity") == "Yes")
         sensitive_pct = f"{round((sensitive_count / total_tests) * 100)}%" if total_tests else "0%"
@@ -1773,8 +1840,8 @@ elif st.session_state.page == "admin":
         else:
             display_rows = [
                 {
-                    "Test #": r.get("test_id"),
-                    "Date & Time": r.get("timestamp"),
+                    "Test #": r.get("test_id", r.get("id")),
+                    "Date & Time (MYT)": r.get("timestamp"),
                     "Age Group": r.get("age_group"),
                     "Skin Type": r.get("skin_type"),
                     "Subtype": r.get("skin_subtype"),
@@ -1810,5 +1877,5 @@ elif st.session_state.page == "admin":
                     st.caption("Use this only if you want to reset all saved test records before a new evaluation round.")
                     confirm_clear = st.checkbox("Confirm permanent deletion of all testing records")
                     if st.button("Clear all records", disabled=not confirm_clear):
-                        save_test_history([])
+                        clear_test_history()
                         st.rerun()
