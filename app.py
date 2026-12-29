@@ -182,8 +182,21 @@ if "user_data" not in st.session_state:
 # ---------------------------------------------------------------------------------
 WHY_EXPLANATION_TEXT = "Age and sensitivity help match the right rules and flag potent actives. Each ingredient has its own limit; ≤5% is not a universal safety threshold."
 
+SUBTYPE_INFO = {
+    "Acne": [
+        ("Comedonal", "Blackheads and whiteheads — non-inflamed clogged pores caused by trapped oil and dead skin cells."),
+        ("Inflammatory", "Red, swollen bumps (papules) or white pus-filled pimples (pustules) near the skin surface."),
+        ("Cystic", "Deep, painful, fluid-filled lumps beneath the skin that often need dermatologist guidance."),
+        ("Nodular", "Hard, firm, deep-seated bumps under the skin that last longer and carry higher scarring risk."),
+    ],
+    "Dark Circles": [
+        ("Pigmented", "Brown or dark-grey under-eye tones caused by excess melanin buildup in the skin."),
+        ("Vascular", "Bluish, purple, or pinkish shadows caused by visible blood vessels and thin under-eye skin."),
+    ],
+}
+
 # ---------------------------------------------------------------------------------
-# PART 3: DEFRULE (31 Forward-Chaining Production Rules)
+# PART 3: DEFRULE (30 Forward-Chaining Production Rules)
 # ---------------------------------------------------------------------------------
 RULES = [
     {
@@ -710,8 +723,9 @@ div[data-testid="stCheckbox"]:has(input[role="switch"]) [data-testid="stWidgetLa
     margin: 0 !important;
 }
 
-/* DARK-MODE SAFE TEXT INPUTS & CHECKBOXES */
+/* DARK-MODE SAFE TEXT INPUTS, SELECTBOX & CHECKBOXES */
 div[data-testid="stTextInput"] label p,
+div[data-testid="stSelectbox"] label p,
 div[data-testid="stCheckbox"] label p {
     color: #1C2421 !important;
     -webkit-text-fill-color: #1C2421 !important;
@@ -737,6 +751,53 @@ div[data-testid="stTextInput"] input::placeholder {
     color: #8C928E !important;
     -webkit-text-fill-color: #8C928E !important;
     opacity: 1 !important;
+}
+
+/* SUBTYPE INFO GUIDE CARD */
+.subtype-guide-card {
+    background-color: #FFFFFF;
+    border: 1px solid #EBE5DB;
+    border-radius: 18px;
+    padding: 16px 18px;
+    margin: 10px 0 8px 0;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.02);
+}
+.subtype-guide-title {
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    color: #284E3A;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+}
+.subtype-guide-item {
+    background-color: #FAF8F5;
+    border-left: 3px solid transparent;
+    border-radius: 12px;
+    padding: 9px 12px;
+    margin-bottom: 6px;
+    font-size: 12.5px;
+    color: #4B524E;
+    line-height: 1.45;
+}
+.subtype-guide-item:last-child {
+    margin-bottom: 0;
+}
+.subtype-guide-item.selected {
+    background-color: #EAF4EE;
+    border-left: 3px solid #284E3A;
+    color: #1C2421;
+}
+.subtype-badge {
+    display: inline-block;
+    background-color: #284E3A;
+    color: #FFFFFF;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 9999px;
+    margin-left: 6px;
+    vertical-align: middle;
 }
 
 /* SENSITIVITY BANNER */
@@ -1320,6 +1381,25 @@ if st.session_state.page == "consultation":
             internal_type = st.selectbox("Acne subtype", ["Comedonal", "Inflammatory", "Cystic", "Nodular"])
         elif concern == "Dark Circles":
             internal_type = st.selectbox("Dark circles type", ["Pigmented", "Vascular"])
+
+        if concern in SUBTYPE_INFO:
+            items_html = ""
+            for label, desc in SUBTYPE_INFO[concern]:
+                is_sel = (label == internal_type)
+                sel_cls = " selected" if is_sel else ""
+                badge = '<span class="subtype-badge">Selected</span>' if is_sel else ""
+                items_html += (
+                    f'<div class="subtype-guide-item{sel_cls}">'
+                    f'<b style="color:#284E3A;">{label}</b>{badge}<br>{desc}'
+                    f'</div>'
+                )
+            guide_html = (
+                f'<div class="subtype-guide-card">'
+                f'<div class="subtype-guide-title">What do these {concern.lower()} subtypes mean?</div>'
+                f'{items_html}'
+                f'</div>'
+            )
+            st.markdown(guide_html, unsafe_allow_html=True)
 
         st.markdown("<br>", unsafe_allow_html=True)
 
