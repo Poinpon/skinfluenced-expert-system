@@ -44,6 +44,8 @@ def _supabase_headers(key, extra=None):
     headers = {
         "apikey": key,
         "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": "skinfluenced-server/1.0",
     }
     if key.startswith("eyJ"):
         headers["Authorization"] = f"Bearer {key}"
@@ -62,6 +64,10 @@ def load_test_history():
                 rows = json.loads(resp.read().decode("utf-8"))
                 st.session_state["db_status"] = ("Supabase Cloud DB", None)
                 return rows if isinstance(rows, list) else []
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="ignore")
+            st.session_state["db_status"] = ("Supabase Error", f"HTTP {exc.code}: {detail or exc.reason}")
+            return []
         except Exception as exc:
             st.session_state["db_status"] = ("Supabase Error", str(exc))
             return []
@@ -85,6 +91,9 @@ def clear_test_history():
         try:
             with urllib.request.urlopen(req, timeout=10):
                 st.session_state["db_status"] = ("Supabase Cloud DB", None)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="ignore")
+            st.session_state["db_status"] = ("Supabase Error", f"HTTP {exc.code}: {detail or exc.reason}")
         except Exception as exc:
             st.session_state["db_status"] = ("Supabase Error", str(exc))
         return
@@ -127,6 +136,10 @@ def log_test_submission(user_data, inferred_facts, fired_rules):
             with urllib.request.urlopen(req, timeout=10):
                 st.session_state["db_status"] = ("Supabase Cloud DB", None)
                 return
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="ignore")
+            st.session_state["db_status"] = ("Supabase Error", f"HTTP {exc.code}: {detail or exc.reason}")
+            return
         except Exception as exc:
             st.session_state["db_status"] = ("Supabase Error", str(exc))
             return
