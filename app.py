@@ -109,7 +109,9 @@ def log_test_submission(user_data, inferred_facts, fired_rules):
         if concern in ("Acne", "Dark Circles")
         else "—"
     )
+    clean_name = (user_data.get("user_name") or "").strip() or "Anonymous"
     entry = {
+        "user_name": clean_name,
         "timestamp": datetime.now(MYT).strftime("%Y-%m-%d %H:%M:%S"),
         "age_group": user_data.get("age_group", ""),
         "skin_type": user_data.get("skin_type", ""),
@@ -159,6 +161,7 @@ if "admin_authenticated" not in st.session_state:
     st.session_state.admin_authenticated = False
 if "user_data" not in st.session_state:
     st.session_state.user_data = {
+        "user_name": "",
         "age_group": "14-18",
         "skin_type": "Dry",
         "skin_subtype": "Normal to Dry",
@@ -170,7 +173,7 @@ if "user_data" not in st.session_state:
 # ---------------------------------------------------------------------------------
 # PART 1: DEFTEMPLATE DEFINITIONS (Data Schema Representation)
 # ---------------------------------------------------------------------------------
-# (deftemplate user-profile (slot age-group) (slot skin-type) (slot skin-subtype) (slot sensitivity))
+# (deftemplate user-profile (slot name) (slot age-group) (slot skin-type) (slot skin-subtype) (slot sensitivity))
 # (deftemplate user-concern (slot primary) (slot internal-type))
 # (deftemplate formulation-plan (multislot actives) (multislot concentrations) (multislot exclusions))
 
@@ -707,19 +710,33 @@ div[data-testid="stCheckbox"]:has(input[role="switch"]) [data-testid="stWidgetLa
     margin: 0 !important;
 }
 
-/* DARK-MODE SAFE INPUTS & CHECKBOXES FOR ADMIN SCREEN */
+/* DARK-MODE SAFE TEXT INPUTS & CHECKBOXES */
 div[data-testid="stTextInput"] label p,
 div[data-testid="stCheckbox"] label p {
     color: #1C2421 !important;
     -webkit-text-fill-color: #1C2421 !important;
     font-weight: 600 !important;
 }
+div[data-testid="stTextInput"] [data-baseweb="input"] {
+    background-color: #FFFFFF !important;
+    border: 1.5px solid #EBE5DB !important;
+    border-radius: 14px !important;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.03) !important;
+}
+div[data-testid="stTextInput"] [data-baseweb="input"]:focus-within {
+    border-color: #284E3A !important;
+}
 div[data-testid="stTextInput"] input {
     background-color: #FFFFFF !important;
     color: #1C2421 !important;
     -webkit-text-fill-color: #1C2421 !important;
-    border: 1.5px solid #E2DCD1 !important;
-    border-radius: 12px !important;
+    font-size: 14px !important;
+    font-weight: 500 !important;
+}
+div[data-testid="stTextInput"] input::placeholder {
+    color: #8C928E !important;
+    -webkit-text-fill-color: #8C928E !important;
+    opacity: 1 !important;
 }
 
 /* SENSITIVITY BANNER */
@@ -1216,6 +1233,12 @@ if st.session_state.page == "consultation":
     with col1:
         st.markdown('<div id="section-1" class="scroll-anchor"></div>', unsafe_allow_html=True)
         st.markdown("#### 01 / Profile & age")
+        user_name = st.text_input(
+            "Your name",
+            value=st.session_state.user_data.get("user_name", ""),
+            placeholder="Enter your name (e.g., Aisyah)",
+            key="user_name_input"
+        )
         st.caption("Age group")
         age_group = st.radio("Age group", ["14-18", "19-24", "25-36", "37-45", "45+"], horizontal=True, label_visibility="collapsed")
 
@@ -1303,6 +1326,7 @@ if st.session_state.page == "consultation":
         submit = st.button("View my skin plan →", type="primary")
         if submit:
             new_user_data = {
+                "user_name": user_name.strip() or "Anonymous",
                 "age_group": age_group,
                 "skin_type": skin_type,
                 "skin_subtype": skin_subtype,
@@ -1524,10 +1548,16 @@ elif st.session_state.page == "plan":
                 st.caption(f"Conditions satisfied: {r['conditions']}")
                 st.divider()
 
+    display_name = (user_facts.get("user_name") or "").strip()
+    profile_badge = (
+        f"{display_name.upper()}'S SKIN PROFILE"
+        if display_name and display_name != "Anonymous"
+        else "YOUR SKIN PROFILE"
+    )
     st.markdown(f"""
     <div class="profile-hero">
         <div>
-            <div style="font-size: 11px; font-weight: 800; color: #2D6A4F; letter-spacing: 0.5px;">EXAMPLE SKIN PROFILE</div>
+            <div style="font-size: 11px; font-weight: 800; color: #2D6A4F; letter-spacing: 0.5px;">{profile_badge}</div>
             <div class="profile-hero-title">{user_facts.get('skin_type', 'Dry')}, with a sensitive side.</div>
             <div class="profile-hero-meta">Age {user_facts.get('age_group')} &nbsp;/&nbsp; {user_facts.get('skin_subtype')} &nbsp;/&nbsp; {user_facts.get('internal_type', user_facts.get('concern'))} {user_facts.get('concern')}</div>
         </div>
@@ -1854,6 +1884,7 @@ elif st.session_state.page == "admin":
             display_rows = [
                 {
                     "Test #": r.get("test_id", r.get("id")),
+                    "Tester Name": r.get("user_name") or "Anonymous",
                     "Date & Time (MYT)": r.get("timestamp"),
                     "Age Group": r.get("age_group"),
                     "Skin Type": r.get("skin_type"),
