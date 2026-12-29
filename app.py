@@ -739,11 +739,17 @@ div[data-testid="stCheckbox"] label p {
     -webkit-text-fill-color: #1C2421 !important;
     font-weight: 600 !important;
 }
-div[data-testid="stTextInput"] [data-baseweb="input"] {
+div[data-testid="stTextInput"] [data-baseweb="input"],
+div[data-testid="stSelectbox"] [data-baseweb="select"] > div {
     background-color: #FFFFFF !important;
     border: 1.5px solid #EBE5DB !important;
     border-radius: 14px !important;
     box-shadow: 0 1px 4px rgba(0,0,0,0.03) !important;
+    color: #1C2421 !important;
+}
+div[data-testid="stSelectbox"] [data-baseweb="select"] span,
+div[data-testid="stSelectbox"] [data-baseweb="select"] div {
+    color: #1C2421 !important;
 }
 div[data-testid="stTextInput"] [data-baseweb="input"]:focus-within {
     border-color: #284E3A !important;
@@ -1267,15 +1273,13 @@ st.markdown('<div class="nav-wrap-border"></div>', unsafe_allow_html=True)
 # SCREEN 1: CONSULTATION
 # =================================================================================
 if st.session_state.page == "consultation":
-    # If the user already submitted a consultation, reset Consultation inputs cleanly
+    # Reset Consultation inputs cleanly after a submitted consultation
     if st.session_state.get("reset_consultation", False):
         st.session_state.consult_version += 1
         st.session_state.reacts_easily_toggle = False
         st.session_state.reset_consultation = False
 
     v = st.session_state.consult_version
-    default_idx = None if v > 0 else 0
-    subtype_default_idx = None if v > 0 else 1
 
     st.caption("A LITTLE SCIENCE. A LOT OF YOU.")
     st.markdown("<h1 style='font-size: 38px; font-weight: 800; margin-top: 0;'>Good skin starts with understanding.</h1>", unsafe_allow_html=True)
@@ -1316,7 +1320,7 @@ if st.session_state.page == "consultation":
             ["14-18", "19-24", "25-36", "37-45", "45+"],
             horizontal=True,
             label_visibility="collapsed",
-            index=default_idx,
+            index=None,
             key=f"age_group_{v}"
         )
 
@@ -1330,7 +1334,7 @@ if st.session_state.page == "consultation":
             ["Dry", "Normal", "Combination", "Oily"],
             horizontal=True,
             label_visibility="collapsed",
-            index=default_idx,
+            index=None,
             key=f"skin_type_{v}"
         )
 
@@ -1340,7 +1344,7 @@ if st.session_state.page == "consultation":
             ["Extreme Dry", "Normal to Dry", "T-Zone Oily Cheeks Dry", "Extreme Oily"],
             horizontal=True,
             label_visibility="collapsed",
-            index=subtype_default_idx,
+            index=None,
             key=f"skin_subtype_{v}"
         )
 
@@ -1348,7 +1352,7 @@ if st.session_state.page == "consultation":
         st.markdown("##### Does your skin react easily?")
 
         if "reacts_easily_toggle" not in st.session_state:
-            st.session_state.reacts_easily_toggle = (v == 0)
+            st.session_state.reacts_easily_toggle = False
 
         current_state = st.session_state.reacts_easily_toggle
         toggle_label = "Yes · Alert Glow" if current_state else "No · Gentle Glow"
@@ -1391,27 +1395,31 @@ if st.session_state.page == "consultation":
 
         st.markdown('<div id="section-3" class="scroll-anchor"></div>', unsafe_allow_html=True)
         st.markdown("#### 03 / What would you like to work on?")
-        st.caption("Primary concerns - Select all that apply")
+        st.caption("Primary concerns - Select one")
         concern = st.radio(
             "Primary concerns",
             ["Acne", "Hyperpigmentation", "Dark Circles", "Open Pores", "Redness", "Wrinkles"],
             horizontal=True,
             label_visibility="collapsed",
-            index=default_idx,
+            index=None,
             key=f"concern_{v}"
         )
 
-        internal_type = "Comedonal"
+        internal_type = None
         if concern == "Acne":
             internal_type = st.selectbox(
                 "Acne subtype",
                 ["Comedonal", "Inflammatory", "Cystic", "Nodular"],
+                index=None,
+                placeholder="Choose an acne subtype...",
                 key=f"acne_subtype_{v}"
             )
         elif concern == "Dark Circles":
             internal_type = st.selectbox(
                 "Dark circles type",
                 ["Pigmented", "Vascular"],
+                index=None,
+                placeholder="Choose a dark circles type...",
                 key=f"dc_subtype_{v}"
             )
 
@@ -1440,6 +1448,8 @@ if st.session_state.page == "consultation":
         if submit:
             if not age_group or not skin_type or not skin_subtype or not concern:
                 st.warning("Please select your age group, skin type, skin subtype, and primary concern before viewing your skin plan.")
+            elif concern in ("Acne", "Dark Circles") and not internal_type:
+                st.warning(f"Please choose a {concern.lower()} subtype before viewing your skin plan.")
             else:
                 new_user_data = {
                     "user_name": user_name.strip() or "Anonymous",
@@ -1448,7 +1458,7 @@ if st.session_state.page == "consultation":
                     "skin_subtype": skin_subtype,
                     "sensitivity": "Yes" if reacts_easily else "No",
                     "concern": concern,
-                    "internal_type": internal_type
+                    "internal_type": internal_type or "Comedonal"
                 }
                 st.session_state.user_data = new_user_data
 
