@@ -159,6 +159,14 @@ if "page" not in st.session_state:
     st.session_state.page = "consultation"
 if "admin_authenticated" not in st.session_state:
     st.session_state.admin_authenticated = False
+if "consult_version" not in st.session_state:
+    st.session_state.consult_version = 0
+if "reset_consultation" not in st.session_state:
+    st.session_state.reset_consultation = False
+if "plan_visit_id" not in st.session_state:
+    st.session_state.plan_visit_id = 0
+if "scroll_plan_top" not in st.session_state:
+    st.session_state.scroll_plan_top = False
 if "user_data" not in st.session_state:
     st.session_state.user_data = {
         "user_name": "",
@@ -1033,16 +1041,6 @@ div.element-container:has(iframe[height="0"]) {
     gap: 20px;
     margin-bottom: 30px;
 }
-.derm-pill-btn {
-    background-color: #284E3A;
-    color: #FFFFFF !important;
-    padding: 10px 18px;
-    border-radius: 9999px;
-    font-size: 12.5px;
-    font-weight: 700;
-    text-decoration: none;
-    white-space: nowrap;
-}
 .active-card {
     background: #FFFFFF;
     border: 1px solid #ECE8E1;
@@ -1242,6 +1240,8 @@ with nav_col2:
 with nav_col3:
     is_active = (st.session_state.page == "plan")
     if st.button("My skin plan", key="nav_plan", type="primary" if is_active else "secondary"):
+        st.session_state.plan_visit_id += 1
+        st.session_state.scroll_plan_top = True
         st.session_state.page = "plan"
         st.rerun()
 
@@ -1267,6 +1267,16 @@ st.markdown('<div class="nav-wrap-border"></div>', unsafe_allow_html=True)
 # SCREEN 1: CONSULTATION
 # =================================================================================
 if st.session_state.page == "consultation":
+    # If the user already submitted a consultation, reset Consultation inputs cleanly
+    if st.session_state.get("reset_consultation", False):
+        st.session_state.consult_version += 1
+        st.session_state.reacts_easily_toggle = False
+        st.session_state.reset_consultation = False
+
+    v = st.session_state.consult_version
+    default_idx = None if v > 0 else 0
+    subtype_default_idx = None if v > 0 else 1
+
     st.caption("A LITTLE SCIENCE. A LOT OF YOU.")
     st.markdown("<h1 style='font-size: 38px; font-weight: 800; margin-top: 0;'>Good skin starts with understanding.</h1>", unsafe_allow_html=True)
     st.markdown("<p style='color: #6C726E; font-size: 15px; margin-bottom: 24px;'>Tell us what makes your skin, yours. We'll connect the dots with transparent, rule-based care.</p>", unsafe_allow_html=True)
@@ -1296,19 +1306,33 @@ if st.session_state.page == "consultation":
         st.markdown("#### 01 / Profile & age")
         user_name = st.text_input(
             "Your name",
-            value=st.session_state.user_data.get("user_name", ""),
+            value="",
             placeholder="Enter your name (e.g., Aisyah)",
-            key="user_name_input"
+            key=f"user_name_input_{v}"
         )
         st.caption("Age group")
-        age_group = st.radio("Age group", ["14-18", "19-24", "25-36", "37-45", "45+"], horizontal=True, label_visibility="collapsed")
+        age_group = st.radio(
+            "Age group",
+            ["14-18", "19-24", "25-36", "37-45", "45+"],
+            horizontal=True,
+            label_visibility="collapsed",
+            index=default_idx,
+            key=f"age_group_{v}"
+        )
 
         st.markdown("<br>", unsafe_allow_html=True)
 
         st.markdown('<div id="section-2" class="scroll-anchor"></div>', unsafe_allow_html=True)
         st.markdown("#### 02 / Your skin attributes")
         st.caption("Skin type")
-        skin_type = st.radio("Skin type", ["Dry", "Normal", "Combination", "Oily"], horizontal=True, label_visibility="collapsed")
+        skin_type = st.radio(
+            "Skin type",
+            ["Dry", "Normal", "Combination", "Oily"],
+            horizontal=True,
+            label_visibility="collapsed",
+            index=default_idx,
+            key=f"skin_type_{v}"
+        )
 
         st.caption("Skin subtype")
         skin_subtype = st.radio(
@@ -1316,16 +1340,15 @@ if st.session_state.page == "consultation":
             ["Extreme Dry", "Normal to Dry", "T-Zone Oily Cheeks Dry", "Extreme Oily"],
             horizontal=True,
             label_visibility="collapsed",
-            index=1
+            index=subtype_default_idx,
+            key=f"skin_subtype_{v}"
         )
 
         st.markdown("<br>", unsafe_allow_html=True)
         st.markdown("##### Does your skin react easily?")
 
         if "reacts_easily_toggle" not in st.session_state:
-            st.session_state.reacts_easily_toggle = (
-                st.session_state.user_data.get("sensitivity", "Yes") == "Yes"
-            )
+            st.session_state.reacts_easily_toggle = (v == 0)
 
         current_state = st.session_state.reacts_easily_toggle
         toggle_label = "Yes · Alert Glow" if current_state else "No · Gentle Glow"
@@ -1373,14 +1396,24 @@ if st.session_state.page == "consultation":
             "Primary concerns",
             ["Acne", "Hyperpigmentation", "Dark Circles", "Open Pores", "Redness", "Wrinkles"],
             horizontal=True,
-            label_visibility="collapsed"
+            label_visibility="collapsed",
+            index=default_idx,
+            key=f"concern_{v}"
         )
 
         internal_type = "Comedonal"
         if concern == "Acne":
-            internal_type = st.selectbox("Acne subtype", ["Comedonal", "Inflammatory", "Cystic", "Nodular"])
+            internal_type = st.selectbox(
+                "Acne subtype",
+                ["Comedonal", "Inflammatory", "Cystic", "Nodular"],
+                key=f"acne_subtype_{v}"
+            )
         elif concern == "Dark Circles":
-            internal_type = st.selectbox("Dark circles type", ["Pigmented", "Vascular"])
+            internal_type = st.selectbox(
+                "Dark circles type",
+                ["Pigmented", "Vascular"],
+                key=f"dc_subtype_{v}"
+            )
 
         if concern in SUBTYPE_INFO:
             items_html = ""
@@ -1405,23 +1438,30 @@ if st.session_state.page == "consultation":
 
         submit = st.button("View my skin plan →", type="primary")
         if submit:
-            new_user_data = {
-                "user_name": user_name.strip() or "Anonymous",
-                "age_group": age_group,
-                "skin_type": skin_type,
-                "skin_subtype": skin_subtype,
-                "sensitivity": "Yes" if reacts_easily else "No",
-                "concern": concern,
-                "internal_type": internal_type
-            }
-            st.session_state.user_data = new_user_data
+            if not age_group or not skin_type or not skin_subtype or not concern:
+                st.warning("Please select your age group, skin type, skin subtype, and primary concern before viewing your skin plan.")
+            else:
+                new_user_data = {
+                    "user_name": user_name.strip() or "Anonymous",
+                    "age_group": age_group,
+                    "skin_type": skin_type,
+                    "skin_subtype": skin_subtype,
+                    "sensitivity": "Yes" if reacts_easily else "No",
+                    "concern": concern,
+                    "internal_type": internal_type
+                }
+                st.session_state.user_data = new_user_data
 
-            # Save completed consultation test to Supabase (or local JSON fallback)
-            inferred_facts, fired_rules = forward_chaining(new_user_data, RULES)
-            log_test_submission(new_user_data, inferred_facts, fired_rules)
+                # Save completed consultation test to Supabase (or local JSON fallback)
+                inferred_facts, fired_rules = forward_chaining(new_user_data, RULES)
+                log_test_submission(new_user_data, inferred_facts, fired_rules)
 
-            st.session_state.page = "plan"
-            st.rerun()
+                # Clear Consultation page for next test while keeping My Skin Plan intact
+                st.session_state.reset_consultation = True
+                st.session_state.plan_visit_id += 1
+                st.session_state.scroll_plan_top = True
+                st.session_state.page = "plan"
+                st.rerun()
 
     with col2:
         st.markdown("""
@@ -1604,6 +1644,38 @@ if st.session_state.page == "consultation":
 # SCREEN 2: MY SKIN PLAN (DEDUCED VIA FORWARD CHAINING)
 # =================================================================================
 elif st.session_state.page == "plan":
+    # Always start at the top when opening My Skin Plan
+    if st.session_state.pop("scroll_plan_top", False):
+        visit_token = st.session_state.get("plan_visit_id", 0)
+        components.html(f"""
+        <!-- visit-{visit_token} -->
+        <script>
+        (function() {{
+            try {{
+                const parentWin = window.parent;
+                const parentDoc = parentWin.document;
+                function scrollTopAll() {{
+                    parentWin.scrollTo({{ top: 0, behavior: "instant" }});
+                    const selectors = [
+                        'section[data-testid="stMain"]',
+                        '[data-testid="stAppViewContainer"]',
+                        'section.main'
+                    ];
+                    selectors.forEach(sel => {{
+                        const el = parentDoc.querySelector(sel);
+                        if (el) el.scrollTop = 0;
+                    }});
+                    if (parentDoc.documentElement) parentDoc.documentElement.scrollTop = 0;
+                    if (parentDoc.body) parentDoc.body.scrollTop = 0;
+                }}
+                scrollTopAll();
+                parentWin.requestAnimationFrame(scrollTopAll);
+                setTimeout(scrollTopAll, 80);
+            }} catch (e) {{}}
+        }})();
+        </script>
+        """, height=0)
+
     user_facts = st.session_state.user_data
     inferred_facts, fired_rules = forward_chaining(user_facts, RULES)
 
@@ -1659,7 +1731,6 @@ elif st.session_state.page == "plan":
                 </div>
             </div>
         </div>
-        <a href="#book-clinic" class="derm-pill-btn">Find a Clinic / Book Derm ↗</a>
     </div>
     """, unsafe_allow_html=True)
 
